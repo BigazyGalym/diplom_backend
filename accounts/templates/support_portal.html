@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Портал поддержки</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Manrope,sans-serif; background:linear-gradient(160deg,#06121a,#0b212b); color:#e9f8ff; padding:16px; }
+    .wrap { max-width:1050px; margin:0 auto; display:grid; gap:10px; }
+    .card { border:1px solid #234556; border-radius:12px; background:#0c1f29; padding:14px; }
+    h1,h2 { margin:0 0 8px; }
+    .top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+    .muted { color:#95b3c3; font-size:13px; }
+    input,textarea,button { width:100%; border-radius:9px; border:1px solid #2a4f61; background:#091920; color:#e9f8ff; padding:10px; font:inherit; }
+    textarea { min-height:86px; resize:vertical; }
+    button { width:auto; cursor:pointer; background:#106f95; border-color:#4bb6e1; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { border-bottom:1px solid #1f3a48; padding:8px 6px; text-align:left; }
+    th { color:#90b1c0; font-size:12px; }
+    .pill { border-radius:999px; padding:2px 8px; font-size:11px; text-transform:uppercase; }
+    .open { background:rgba(44,226,165,.16); color:#7cfed4; }
+    .in_progress { background:rgba(255,179,71,.18); color:#ffd59d; }
+    .answered { background:rgba(94,215,255,.2); color:#bbeeff; }
+    .closed { background:rgba(255,109,122,.2); color:#ffc2c9; }
+    .chat { max-height:350px; overflow:auto; display:grid; gap:8px; }
+    .bubble { padding:8px 10px; border-radius:10px; max-width:86%; }
+    .bubble.user { background:rgba(94,215,255,.16); justify-self:end; }
+    .bubble.admin { background:rgba(44,226,165,.16); justify-self:start; }
+    .meta { color:#93b0bf; font-size:11px; display:block; margin-top:3px; }
+    .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    @media (max-width:900px) { .grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="card top">
+      <div>
+        <h1>Портал поддержки</h1>
+        <div class="muted">Напишите вопрос, и администратор ответит в тикете или чате.</div>
+      </div>
+      <form method="post" action="/support/logout/">
+        {% csrf_token %}
+        <button type="submit">Выйти</button>
+      </form>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2>Новый тикет</h2>
+        <form method="post">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="create_ticket" />
+          <input type="text" name="subject" placeholder="Тема" />
+          <textarea name="message" placeholder="Ваш вопрос..." required></textarea>
+          <button type="submit">Отправить тикет</button>
+        </form>
+      </article>
+
+      <article class="card">
+        <h2>Чат с поддержкой</h2>
+        <div class="chat">
+          {% for msg in messages %}
+            <div class="bubble {{ msg.sender }}">
+              {{ msg.message }}
+              <span class="meta">{{ msg.sender }} | {{ msg.created_at }}</span>
+            </div>
+          {% empty %}
+            <div class="muted">Сообщений пока нет.</div>
+          {% endfor %}
+        </div>
+        <form method="post" style="margin-top:8px;">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="send_chat" />
+          <div class="row">
+            <input type="text" name="chat_message" placeholder="Введите сообщение" required />
+            <button type="submit">Отправить</button>
+          </div>
+        </form>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2>Мои тикеты</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Тема</th>
+            <th>Статус</th>
+            <th>Ответ администратора</th>
+            <th>Создан</th>
+            <th>Действие</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for ticket in tickets %}
+            <tr>
+              <td>#{{ ticket.id }}</td>
+              <td>{{ ticket.subject|default:"Без темы" }}</td>
+              <td><span class="pill {{ ticket.status }}">{{ ticket.status }}</span></td>
+              <td>{{ ticket.admin_reply|default:"-" }}</td>
+              <td>{{ ticket.created_at }}</td>
+              <td>
+                {% if ticket.status != "closed" %}
+                  <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="close_ticket" />
+                    <input type="hidden" name="ticket_id" value="{{ ticket.id }}" />
+                    <button type="submit">Закрыть</button>
+                  </form>
+                {% else %}
+                  <span class="muted">закрыт</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="muted">Тикетов пока нет.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

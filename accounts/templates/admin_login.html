@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Вход в админ-панель</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Manrope:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#07131b; --card:#0d1f2a; --line:#234355; --text:#e9f7ff; --muted:#92afbe; --brand:#5dd5ff; --danger:#ff8d97; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      background: radial-gradient(circle at 15% 15%, rgba(93,213,255,.2), transparent 35%), radial-gradient(circle at 85% 10%, rgba(44,226,165,.15), transparent 30%), linear-gradient(150deg,#040f16,#0a1d27);
+      font-family: Manrope, sans-serif; color: var(--text); padding: 20px;
+    }
+    .card { width:min(460px,100%); border:1px solid var(--line); background:linear-gradient(160deg,#0b1b24,#0f2530); border-radius:18px; padding:22px; box-shadow:0 18px 40px rgba(0,0,0,.35); }
+    h1 { margin:0 0 8px; font-family:"Space Grotesk",sans-serif; font-size:30px; }
+    p { margin:0 0 16px; color:var(--muted); }
+    label { display:block; margin:10px 0 6px; color:#b6d0de; font-size:13px; }
+    input { width:100%; background:#0a1a23; border:1px solid #244558; color:var(--text); border-radius:10px; padding:11px 12px; font:inherit; outline:none; }
+    input:focus { border-color:#4eaecf; box-shadow:0 0 0 3px rgba(93,213,255,.18); }
+    button { margin-top:14px; width:100%; border:1px solid #51bde7; background:linear-gradient(160deg,#1180ac,#0b6184); color:#ebfbff; font:inherit; border-radius:10px; padding:11px 12px; cursor:pointer; }
+    .error { margin-top:10px; color:var(--danger); font-size:13px; min-height:18px; }
+    .meta { margin-top:14px; color:var(--muted); font-size:12px; display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+    a { color:var(--brand); text-decoration:none; }
+  </style>
+</head>
+<body>
+  <form class="card" method="post">
+    {% csrf_token %}
+    <h1>Вход администратора</h1>
+    <p>Введите email и пароль администратора, чтобы открыть панель.</p>
+
+    <label>Email</label>
+    <input type="email" name="email" required placeholder="admin@example.com" />
+
+    <label>Пароль</label>
+    <input type="password" name="password" required placeholder="••••••••" />
+
+    <button type="submit">Войти</button>
+    <div class="error">{{ error }}</div>
+
+    <div class="meta">
+      <span>Главная страница открывает эту форму по умолчанию.</span>
+      <a href="/support/login/">Вход в поддержку</a>
+    </div>
+  </form>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Админка - Users</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Bebas+Neue&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#f4f4f0; --card:#ffffff; --line:#dcdcd1; --txt:#2f2f2a; --muted:#6f6f63; --green:#2f9e74; --gold:#d39d29; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:16px; background:linear-gradient(160deg,#f8f8f4,#ecece5); color:var(--txt); font-family:Manrope,sans-serif; }
+    .wrap { max-width:1320px; margin:0 auto; display:grid; gap:10px; }
+    .top { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:8px; }
+    h1 { margin:0; font-family:"Bebas Neue",sans-serif; letter-spacing:1px; font-size:clamp(30px,4vw,44px); }
+    .sub { margin-top:2px; color:var(--muted); }
+    .nav { display:flex; gap:8px; flex-wrap:wrap; }
+    .nav a, .pill { text-decoration:none; border:1px solid var(--line); border-radius:999px; background:#fff; color:#3d3d35; padding:8px 12px; font-size:12px; }
+    .card { border:1px solid var(--line); border-radius:14px; background:var(--card); padding:12px; box-shadow:0 9px 18px rgba(0,0,0,.05); }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    input,button,select,textarea { font:inherit; border:1px solid #d7d7ca; border-radius:10px; background:#fff; color:#2f2f2a; padding:8px 10px; }
+    button { cursor:pointer; }
+    .grid { display:grid; grid-template-columns:1fr .95fr; gap:10px; }
+    .title { margin:0 0 8px; font-size:18px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { border-bottom:1px solid #ecece2; padding:8px 6px; text-align:left; vertical-align:top; }
+    th { color:#777769; font-size:12px; }
+    tr.active td { background:#f8f8f0; }
+    .avatar { width:64px; height:64px; border-radius:12px; object-fit:cover; border:1px solid #dbdbcf; background:#efefe8; }
+    .kv { display:grid; grid-template-columns:130px 1fr; gap:6px; font-size:13px; margin-bottom:6px; }
+    .label { color:#777769; }
+    .tag { display:inline-block; border-radius:999px; padding:2px 8px; font-size:11px; font-weight:700; }
+    .on { background:#dff3ea; color:#1f6f53; }
+    .off { background:#f3e2e4; color:#8a3a47; }
+    .staff { background:#f8eed4; color:#8a651b; }
+    .msgs { max-height:170px; overflow:auto; border:1px solid #e3e3d8; border-radius:10px; padding:8px; background:#fafaf5; }
+    .msg { font-size:13px; margin-bottom:6px; }
+    .meta { color:#7f7f73; font-size:12px; }
+    @media (max-width:1050px) { .grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="top">
+      <div>
+        <h1>Users</h1>
+        <div class="sub">Профили пользователей, контакты, активность и история обращений</div>
+      </div>
+      <div class="nav">
+        <a href="/dashboard/overview/">Overview</a>
+        <a href="/dashboard/tickets/">Tickets</a>
+        <a href="/dashboard/activity/">Activity</a>
+        <a href="/dashboard/users/">Users</a>
+        <form action="/dashboard/logout/" method="post" style="display:inline-block; margin:0;">{% csrf_token %}<button class="pill" type="submit">Выйти</button></form>
+      </div>
+    </section>
+
+    <section class="card row">
+      <button id="refresh">Обновить</button>
+      <input id="search" placeholder="Поиск email, имя, телефон" style="flex:1; min-width:230px;" />
+      <select id="kind"><option value="all">Все</option><option value="staff">Только staff</option><option value="active">Только активные</option></select>
+      <span id="status" class="pill">Готово</span>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2 class="title">Список пользователей</h2>
+        <div style="max-height:520px; overflow:auto;">
+          <table>
+            <thead><tr><th>ID</th><th>Email</th><th>Имя</th><th>Телефон</th><th>Тикеты</th><th>Статус</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2 class="title">Профиль пользователя</h2>
+        <div id="detail" class="meta">Выберите пользователя из списка.</div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const el = {
+      refresh: document.getElementById('refresh'), search: document.getElementById('search'), kind: document.getElementById('kind'), status: document.getElementById('status'),
+      rows: document.getElementById('rows'), detail: document.getElementById('detail'),
+    };
+    const state = { users: [], selected: null, detail: null };
+
+    const fmt = (v) => { if (!v) return '-'; const d = new Date(v); return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('ru-RU', { hour12: false }); };
+    const esc = (s) => String(s || '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    const setStatus = (t, ok = true) => { el.status.textContent = t; el.status.style.borderColor = ok ? '#dcdcd1' : '#e2b4bf'; };
+
+    async function get(url) {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }
+
+    function filteredUsers() {
+      const q = el.search.value.trim().toLowerCase();
+      const k = el.kind.value;
+      return state.users.filter(u => {
+        if (k === 'staff' && !u.is_staff) return false;
+        if (k === 'active' && !u.is_active) return false;
+        if (!q) return true;
+        return `${u.email} ${u.first_name || ''} ${u.last_name || ''} ${u.phone || ''}`.toLowerCase().includes(q);
+      });
+    }
+
+    function renderRows() {
+      const list = filteredUsers();
+      el.rows.innerHTML = list.map(u => {
+        const status = u.is_active ? '<span class="tag on">active</span>' : '<span class="tag off">inactive</span>';
+        const staff = u.is_staff ? ' <span class="tag staff">staff</span>' : '';
+        return `<tr data-id="${u.id}" class="${state.selected === u.id ? 'active' : ''}"><td>#${u.id}</td><td>${esc(u.email)}</td><td>${esc(`${u.first_name || ''} ${u.last_name || ''}`.trim() || '-')}</td><td>${esc(u.phone || '-')}</td><td>${u.tickets_count || 0}</td><td>${status}${staff}</td></tr>`;
+      }).join('') || '<tr><td colspan="6">Нет пользователей</td></tr>';
+
+      el.rows.querySelectorAll('tr[data-id]').forEach(row => {
+        row.addEventListener('click', async () => {
+          state.selected = Number(row.dataset.id);
+          renderRows();
+          await loadDetail(state.selected);
+        });
+      });
+    }
+
+    function renderDetail() {
+      if (!state.detail) {
+        el.detail.innerHTML = '<div class="meta">Выберите пользователя из списка.</div>';
+        return;
+      }
+      const u = state.detail.user;
+      const tickets = state.detail.recent_tickets || [];
+      const messages = state.detail.recent_messages || [];
+      el.detail.innerHTML = `
+        <div class="row" style="margin-bottom:8px; align-items:flex-start;">
+          ${u.profile_photo ? `<img class="avatar" src="${esc(u.profile_photo)}" alt="avatar" />` : '<div class="avatar" style="display:grid;place-items:center;">Нет фото</div>'}
+          <div>
+            <div style="font-weight:700; font-size:16px;">${esc(`${u.first_name || ''} ${u.last_name || ''}`.trim() || 'Без имени')}</div>
+            <div class="meta">${esc(u.email)}</div>
+          </div>
+        </div>
+
+        <div class="kv"><div class="label">Телефон</div><div>${esc(u.phone || '-')}</div></div>
+        <div class="kv"><div class="label">Регистрация</div><div>${fmt(u.date_joined)}</div></div>
+        <div class="kv"><div class="label">Последний вход</div><div>${fmt(u.last_login)}</div></div>
+        <div class="kv"><div class="label">Статус</div><div>${u.is_active ? 'Активен' : 'Неактивен'}${u.is_staff ? ', staff' : ''}</div></div>
+
+        <h3 style="margin:10px 0 6px; font-size:15px;">Последние тикеты</h3>
+        <div class="msgs">${tickets.map(t => `<div class="msg"><strong>#${t.id}</strong> ${esc(t.subject || 'Без темы')} <span class="meta">(${esc(t.status)})</span></div>`).join('') || '<div class="meta">Нет тикетов</div>'}</div>
+
+        <h3 style="margin:10px 0 6px; font-size:15px;">Последние сообщения</h3>
+        <div class="msgs">${messages.map(m => `<div class="msg"><strong>${esc(m.sender)}</strong>: ${esc(m.message)}</div>`).join('') || '<div class="meta">Нет сообщений</div>'}</div>
+      `;
+    }
+
+    async function load() {
+      try {
+        setStatus('Загрузка...');
+        const users = await get('/api/admin/users/');
+        state.users = Array.isArray(users) ? users : [];
+        if (state.selected && !state.users.some(u => u.id === state.selected)) {
+          state.selected = null;
+          state.detail = null;
+        }
+        renderRows();
+        renderDetail();
+        setStatus(`Пользователей: ${state.users.length}`);
+      } catch (e) {
+        setStatus(`Ошибка: ${e.message}`, false);
+      }
+    }
+
+    async function loadDetail(id) {
+      try {
+        setStatus(`Загрузка профиля #${id}...`);
+        state.detail = await get(`/api/admin/users/${id}/`);
+        renderDetail();
+        setStatus(`Профиль #${id} открыт`);
+      } catch (e) {
+        setStatus(`Ошибка профиля: ${e.message}`, false);
+      }
+    }
+
+    el.refresh.addEventListener('click', load);
+    el.search.addEventListener('input', renderRows);
+    el.kind.addEventListener('change', renderRows);
+    setInterval(load, 90000);
+    load();
+  </script>
+</body>
+</html>

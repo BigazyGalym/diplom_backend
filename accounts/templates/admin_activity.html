@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Админка - Activity</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Nunito:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#0e0f1a; --card:#15172a; --line:#2b2f52; --txt:#f2f5ff; --muted:#9ba5d2; --cyan:#31d6ff; --vio:#8f87ff; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:16px; background:radial-gradient(circle at 0% 0%, rgba(49,214,255,.12), transparent 35%), linear-gradient(160deg,#0a0b14,#121429); color:var(--txt); font-family:Nunito,sans-serif; }
+    .wrap { max-width:1280px; margin:0 auto; display:grid; gap:10px; }
+    .top { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:8px; }
+    h1 { margin:0; font-family:Oswald,sans-serif; letter-spacing:.5px; font-size:clamp(25px,3vw,34px); }
+    .sub { color:var(--muted); margin-top:4px; }
+    .nav { display:flex; gap:8px; flex-wrap:wrap; }
+    .nav a, .pill { text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:8px 12px; color:#dbe4ff; background:#171a2f; font-size:12px; }
+    .card { border:1px solid var(--line); border-radius:14px; background:linear-gradient(160deg,#16182c,#121427); padding:12px; box-shadow:0 10px 24px rgba(0,0,0,.25); }
+    .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    button,input,select { font:inherit; color:var(--txt); border:1px solid #37407a; border-radius:9px; background:#10132a; padding:8px 10px; }
+    button { cursor:pointer; }
+    .kpis { display:grid; grid-template-columns:repeat(4,minmax(130px,1fr)); gap:8px; }
+    .k { border:1px solid #31386c; border-radius:12px; padding:10px; background:#11132a; }
+    .k .l { color:var(--muted); font-size:12px; }
+    .k .v { font-size:30px; margin-top:2px; font-family:Oswald,sans-serif; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .title { margin:0 0 8px; font-family:Oswald,sans-serif; font-size:18px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { border-bottom:1px solid #252b57; padding:8px 6px; text-align:left; }
+    th { color:var(--muted); font-size:12px; }
+    .heat { display:grid; grid-template-columns:repeat(24,minmax(18px,1fr)); gap:4px; }
+    .heat div { height:24px; border-radius:4px; display:grid; place-items:center; font-size:10px; border:1px solid rgba(255,255,255,.1); }
+    @media (max-width:1100px) { .kpis { grid-template-columns:repeat(2,minmax(120px,1fr)); } .grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="top">
+      <div>
+        <h1>Activity</h1>
+        <div class="sub">Мониторинг входов, источников авторизации и нагрузки по часам</div>
+      </div>
+      <div class="nav">
+        <a href="/dashboard/overview/">Overview</a>
+        <a href="/dashboard/tickets/">Tickets</a>
+        <a href="/dashboard/activity/">Activity</a>
+        <a href="/dashboard/users/">Users</a>
+        <form action="/dashboard/logout/" method="post" style="display:inline-block; margin:0;">{% csrf_token %}<button class="pill" type="submit">Выйти</button></form>
+      </div>
+    </section>
+
+    <section class="card row">
+      <button id="refresh">Обновить</button>
+      <select id="source"><option value="all">Все источники</option><option value="api">API</option><option value="web_admin">Web админ</option><option value="web_user">Web пользователь</option></select>
+      <input id="search" placeholder="Поиск email/IP" style="flex:1; min-width:220px;" />
+      <span id="status" class="pill">Готово</span>
+    </section>
+
+    <section id="kpis" class="kpis"></section>
+
+    <section class="grid">
+      <article class="card">
+        <h2 class="title">Онлайн пользователи</h2>
+        <div style="max-height:300px; overflow:auto;"><table><thead><tr><th>Email</th><th>Источник</th><th>Last seen</th><th>IP</th></tr></thead><tbody id="onlineRows"></tbody></table></div>
+      </article>
+      <article class="card">
+        <h2 class="title">Тепловая карта (24ч)</h2>
+        <div id="heat" class="heat"></div>
+      </article>
+    </section>
+
+    <section class="card">
+      <h2 class="title">История входов</h2>
+      <div style="max-height:340px; overflow:auto;"><table><thead><tr><th>Email</th><th>Вход</th><th>Выход</th><th>Источник</th><th>IP</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+    </section>
+  </main>
+
+  <script>
+    const el = {
+      refresh: document.getElementById("refresh"), source: document.getElementById("source"), search: document.getElementById("search"), status: document.getElementById("status"),
+      kpis: document.getElementById("kpis"), onlineRows: document.getElementById("onlineRows"), historyRows: document.getElementById("historyRows"), heat: document.getElementById("heat"),
+    };
+    const state = { activity: { online_count: 0, online_users: [], recent_logins: [] } };
+    const fmt = (v) => { if (!v) return "-"; const d = new Date(v); return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString("ru-RU", { hour12: false }); };
+    const esc = (s) => String(s || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+    const setStatus = (t, ok = true) => { el.status.textContent = t; el.status.style.borderColor = ok ? "#2b2f52" : "#7e3f58"; };
+
+    async function load() {
+      try {
+        setStatus("Загрузка...");
+        const r = await fetch('/api/admin/user-activity/', { credentials: 'same-origin' });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        state.activity = await r.json();
+        renderAll();
+        setStatus(`Онлайн: ${state.activity.online_count || 0}`);
+      } catch (e) {
+        setStatus(`Ошибка: ${e.message}`, false);
+      }
+    }
+
+    function filtered(list) {
+      const src = el.source.value;
+      const q = el.search.value.trim().toLowerCase();
+      return list.filter(x => {
+        if (src !== 'all' && x.source !== src) return false;
+        if (!q) return true;
+        return `${x.email} ${x.ip_address || ''}`.toLowerCase().includes(q);
+      });
+    }
+
+    function renderKpis() {
+      const all = state.activity.recent_logins || [];
+      const web = all.filter(x => x.source !== 'api').length;
+      const api = all.filter(x => x.source === 'api').length;
+      const active = (state.activity.online_users || []).length;
+      const items = [["Онлайн", active], ["Логинов", all.length], ["Web", web], ["API", api]];
+      el.kpis.innerHTML = items.map(([l, v]) => `<div class="k"><div class="l">${l}</div><div class="v">${v}</div></div>`).join('');
+    }
+
+    function renderTables() {
+      const on = filtered(state.activity.online_users || []);
+      const hist = filtered(state.activity.recent_logins || []).slice(0, 400);
+      el.onlineRows.innerHTML = on.map(u => `<tr><td>${esc(u.email)}</td><td>${esc(u.source)}</td><td>${fmt(u.last_seen)}</td><td>${esc(u.ip_address || '-')}</td></tr>`).join('') || `<tr><td colspan="4">Нет данных</td></tr>`;
+      el.historyRows.innerHTML = hist.map(h => `<tr><td>${esc(h.email)}</td><td>${fmt(h.login_at)}</td><td>${fmt(h.logout_at)}</td><td>${esc(h.source)}</td><td>${esc(h.ip_address || '-')}</td></tr>`).join('') || `<tr><td colspan="5">Нет данных</td></tr>`;
+    }
+
+    function renderHeat() {
+      const bins = new Array(24).fill(0);
+      (state.activity.recent_logins || []).forEach(x => {
+        if (!x.login_at) return;
+        const h = new Date(x.login_at).getHours();
+        if (!Number.isNaN(h)) bins[h] += 1;
+      });
+      const max = Math.max(...bins, 1);
+      el.heat.innerHTML = bins.map((c, h) => {
+        const o = 0.1 + (c / max) * 0.9;
+        return `<div style="background: rgba(49,214,255,${o})" title="${h}:00 - ${c}">${c}</div>`;
+      }).join('');
+    }
+
+    function renderAll() { renderKpis(); renderTables(); renderHeat(); }
+
+    el.refresh.addEventListener('click', load);
+    el.search.addEventListener('input', renderTables);
+    el.source.addEventListener('change', renderTables);
+    setInterval(load, 60000);
+    load();
+  </script>
+</body>
+</html>

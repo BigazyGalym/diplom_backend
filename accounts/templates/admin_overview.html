@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Админка - Overview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;700;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#eef4f8; --card:#ffffff; --line:#d6e2ec; --txt:#1c2b36; --muted:#5f7485; --a:#0ea5e9; --b:#14b8a6; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:18px; font-family:"Source Sans 3",sans-serif; background:linear-gradient(160deg,#f5fbff,#ecf4fa); color:var(--txt); }
+    .wrap { max-width:1280px; margin:0 auto; display:grid; gap:10px; }
+    .top { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:8px; }
+    h1 { margin:0; font-family:Montserrat,sans-serif; font-size:clamp(24px,3vw,34px); }
+    .sub { color:var(--muted); margin-top:4px; }
+    .nav { display:flex; gap:8px; flex-wrap:wrap; }
+    .nav a, .pill { text-decoration:none; border:1px solid var(--line); border-radius:999px; padding:8px 12px; background:#fff; color:#2b3e4c; font-size:12px; }
+    .card { border:1px solid var(--line); border-radius:14px; background:var(--card); padding:12px; box-shadow:0 10px 20px rgba(21,55,80,.06); }
+    .kpis { display:grid; grid-template-columns:repeat(6,minmax(120px,1fr)); gap:8px; }
+    .k { padding:10px; border:1px solid var(--line); border-radius:12px; background:linear-gradient(160deg,#fff,#f9fcff); }
+    .k .l { color:var(--muted); font-size:12px; }
+    .k .v { font-size:30px; margin-top:2px; font-family:Montserrat,sans-serif; }
+    .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .title { margin:0 0 8px; font-family:Montserrat,sans-serif; font-size:17px; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { border-bottom:1px solid #e5edf4; padding:8px 6px; text-align:left; }
+    th { color:#688094; font-size:12px; }
+    .trend { width:100%; height:180px; border:1px dashed #cddce8; border-radius:10px; background:#fbfeff; }
+    .status { border:1px solid var(--line); border-radius:999px; padding:7px 10px; font-size:12px; color:#425867; }
+    @media (max-width:1100px) { .kpis { grid-template-columns:repeat(3,minmax(120px,1fr)); } .grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="top">
+      <div>
+        <h1>Overview</h1>
+        <div class="sub">Краткий срез: поддержка, пользователи и активность системы</div>
+      </div>
+      <div class="nav">
+        <a href="/dashboard/overview/">Overview</a>
+        <a href="/dashboard/tickets/">Tickets</a>
+        <a href="/dashboard/activity/">Activity</a>
+        <a href="/dashboard/users/">Users</a>
+        <a href="/support/">Support Portal</a>
+        <form action="/dashboard/logout/" method="post" style="display:inline-block; margin:0;">{% csrf_token %}<button class="pill" type="submit">Выйти</button></form>
+      </div>
+    </section>
+
+    <section class="card" style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+      <button id="refresh" class="pill" style="cursor:pointer;">Обновить</button>
+      <span id="status" class="status">Готово</span>
+      <span id="clock" class="status"></span>
+    </section>
+
+    <section id="kpis" class="kpis"></section>
+
+    <section class="grid">
+      <article class="card">
+        <h2 class="title">Последние тикеты</h2>
+        <div style="max-height:280px; overflow:auto;">
+          <table>
+            <thead><tr><th>ID</th><th>Email</th><th>Тема</th><th>Статус</th><th>Создан</th></tr></thead>
+            <tbody id="ticketRows"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <article class="card">
+        <h2 class="title">Новые пользователи</h2>
+        <div style="max-height:280px; overflow:auto;">
+          <table>
+            <thead><tr><th>ID</th><th>Email</th><th>Имя</th><th>Дата регистрации</th></tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+
+    <section class="grid">
+      <article class="card">
+        <h2 class="title">Тренд обращений (14 дней)</h2>
+        <svg id="trend" class="trend" viewBox="0 0 1000 180" preserveAspectRatio="none"></svg>
+        <div id="trendText" class="sub" style="margin-top:6px;"></div>
+      </article>
+
+      <article class="card">
+        <h2 class="title">Онлайн сейчас</h2>
+        <div style="max-height:220px; overflow:auto;">
+          <table>
+            <thead><tr><th>Email</th><th>Источник</th><th>Последняя активность</th></tr></thead>
+            <tbody id="onlineRows"></tbody>
+          </table>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const el = {
+      refresh: document.getElementById("refresh"),
+      status: document.getElementById("status"),
+      clock: document.getElementById("clock"),
+      kpis: document.getElementById("kpis"),
+      ticketRows: document.getElementById("ticketRows"),
+      userRows: document.getElementById("userRows"),
+      trend: document.getElementById("trend"),
+      trendText: document.getElementById("trendText"),
+      onlineRows: document.getElementById("onlineRows"),
+    };
+
+    const state = { tickets: [], users: [], activity: { online_count: 0, online_users: [] } };
+
+    const fmt = (v) => {
+      if (!v) return "-";
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? "-" : d.toLocaleString("ru-RU", { hour12: false });
+    };
+
+    const esc = (s) => String(s || "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+
+    async function get(url) {
+      const r = await fetch(url, { credentials: "same-origin" });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    }
+
+    function setStatus(text, ok = true) {
+      el.status.textContent = text;
+      el.status.style.color = ok ? "#425867" : "#a33d50";
+      el.status.style.borderColor = ok ? "#d6e2ec" : "#e9b9c3";
+    }
+
+    function renderKpis() {
+      const byStatus = { open: 0, in_progress: 0, answered: 0, closed: 0 };
+      state.tickets.forEach(t => { byStatus[t.status] = (byStatus[t.status] || 0) + 1; });
+      const activeUsers = state.users.filter(u => u.is_active).length;
+      const cards = [
+        ["Тикеты", state.tickets.length],
+        ["Открыт", byStatus.open || 0],
+        ["В работе", byStatus.in_progress || 0],
+        ["Отвечен", byStatus.answered || 0],
+        ["Пользователи", state.users.length],
+        ["Онлайн", state.activity.online_count || 0],
+      ];
+      el.kpis.innerHTML = cards.map(([l, v]) => `<div class="k"><div class="l">${l}</div><div class="v">${v}</div></div>`).join("");
+    }
+
+    function renderTables() {
+      el.ticketRows.innerHTML = state.tickets.slice(0, 30).map(t => `
+        <tr><td>#${t.id}</td><td>${esc(t.user_email || "-")}</td><td>${esc(t.subject || "Без темы")}</td><td>${esc(t.status)}</td><td>${fmt(t.created_at)}</td></tr>
+      `).join("") || `<tr><td colspan="5">Нет данных</td></tr>`;
+
+      el.userRows.innerHTML = state.users.slice(0, 30).map(u => `
+        <tr><td>#${u.id}</td><td>${esc(u.email)}</td><td>${esc(`${u.first_name || ""} ${u.last_name || ""}`.trim() || "-")}</td><td>${fmt(u.date_joined)}</td></tr>
+      `).join("") || `<tr><td colspan="4">Нет данных</td></tr>`;
+
+      el.onlineRows.innerHTML = (state.activity.online_users || []).slice(0, 40).map(u => `
+        <tr><td>${esc(u.email)}</td><td>${esc(u.source)}</td><td>${fmt(u.last_seen)}</td></tr>
+      `).join("") || `<tr><td colspan="3">Нет пользователей онлайн</td></tr>`;
+    }
+
+    function renderTrend() {
+      const m = new Map();
+      state.tickets.forEach(t => {
+        const k = (t.created_at || "").slice(0, 10);
+        if (!k) return;
+        m.set(k, (m.get(k) || 0) + 1);
+      });
+      const days = [];
+      const now = new Date();
+      for (let i = 13; i >= 0; i -= 1) {
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        days.push({ key, count: m.get(key) || 0 });
+      }
+      const vals = days.map(x => x.count);
+      const max = Math.max(...vals, 1);
+      const W = 1000, H = 180, step = W / (days.length - 1);
+      const pts = vals.map((v, i) => [i * step, H - (v / max) * (H - 26) - 12]);
+      const line = pts.map((p, i) => `${i ? "L" : "M"} ${p[0]} ${p[1]}`).join(" ");
+      const area = `${line} L ${W} ${H} L 0 ${H} Z`;
+      el.trend.innerHTML = `
+        <defs><linearGradient id="ov" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.33"/><stop offset="100%" stop-color="#0ea5e9" stop-opacity="0"/></linearGradient></defs>
+        <path d="${area}" fill="url(#ov)"></path>
+        <path d="${line}" fill="none" stroke="#1890d3" stroke-width="3"></path>
+      `;
+      el.trendText.textContent = `За 14 дней: ${vals.reduce((a, b) => a + b, 0)} обращений`;
+    }
+
+    function renderAll() {
+      renderKpis();
+      renderTables();
+      renderTrend();
+    }
+
+    async function load() {
+      try {
+        setStatus("Загрузка...");
+        const [tickets, users, activity] = await Promise.all([
+          get("/api/admin/support/tickets/"),
+          get("/api/admin/users/"),
+          get("/api/admin/user-activity/"),
+        ]);
+        state.tickets = Array.isArray(tickets) ? tickets : [];
+        state.users = Array.isArray(users) ? users : [];
+        state.activity = activity || { online_count: 0, online_users: [] };
+        renderAll();
+        setStatus("Данные обновлены");
+      } catch (e) {
+        setStatus(`Ошибка: ${e.message}`, false);
+      }
+    }
+
+    function startClock() {
+      const tick = () => { el.clock.textContent = new Date().toLocaleString("ru-RU", { hour12: false }); };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    el.refresh.addEventListener("click", load);
+    setInterval(load, 60000);
+    startClock();
+    load();
+  </script>
+</body>
+</html>
